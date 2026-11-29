@@ -1,15 +1,27 @@
-import db from "@/lib/db";
-import { listarProductos } from "@/lib/pricing";
-import { getSesion, puedeEditarPrecios } from "@/lib/session";
-import PanelPrecios from "@/components/PanelPrecios";
+import db, { hoyAR } from "@/lib/db";
+import { cambiosProgramados, cargarHistorial, listarProductos, nombreProducto, preciosHoy } from "@/lib/pricing";
+import { getSesion, puedeDarAlta, puedeEditarPrecios } from "@/lib/session";
+import { leerEmisor } from "@/lib/emisor";
+import PanelPrecios, { type FilaPrecio } from "@/components/PanelPrecios";
+import PanelEmisor from "@/components/PanelEmisor";
 import PanelCambiarPin from "@/components/PanelCambiarPin";
 
 export const dynamic = "force-dynamic";
 
-export default async function ConfigPage() {
+export default async function ConfigPage({ searchParams }: { searchParams: { precio?: string } }) {
   const sesion = await getSesion();
-  const productos = await listarProductos();
+  const rol = sesion?.rol ?? "";
+  const hoy = hoyAR();
+  const [productos, hist, emisor] = await Promise.all([listarProductos(), cargarHistorial(), leerEmisor()]);
   const clientes = (await db.prepare("SELECT * FROM clientes ORDER BY nombre").all()) as any[];
+
+  const filas: FilaPrecio[] = productos.map((p) => ({
+    id: p.id,
+    nombre: nombreProducto(p),
+    hoy: preciosHoy(hist, p.id, hoy),
+    programados: cambiosProgramados(hist, p.id, hoy),
+  }));
+  const abrirId = Number(searchParams.precio) || null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -18,9 +30,14 @@ export default async function ConfigPage() {
       <PanelCambiarPin nombre={sesion?.nombre ?? ""} />
 
       <PanelPrecios
-        productosIniciales={productos}
-        puedeEditar={puedeEditarPrecios(sesion?.rol ?? "")}
+        filas={filas}
+        puedeEditar={puedeEditarPrecios(rol)}
+        puedeAlta={puedeDarAlta(rol)}
+        abrirId={abrirId}
+        hoy={hoy}
       />
+
+      <PanelEmisor inicial={emisor} puedeEditar={puedeEditarPrecios(rol)} />
 
       <section className="card">
         <p className="font-display text-dulce-700 mb-3">Clientes ({clientes.length})</p>

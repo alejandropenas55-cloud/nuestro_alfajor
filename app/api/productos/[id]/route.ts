@@ -1,43 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
-import { getSesion, puedeEditarPrecios } from "@/lib/session";
+import { NextResponse } from "next/server";
+import { getSesion } from "@/lib/session";
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+/**
+ * Antes cambiaba precio_hasta / precio_desde / fecha_corte a mano. Ahora el
+ * precio vive en el historial (tres listas, con fecha de vigencia) y se cambia
+ * con "Cambiar precio" (/api/precios), que además recalcula los pedidos
+ * abiertos. Esta ruta queda cerrada para que nadie pise el historial.
+ */
+export async function PATCH() {
   const sesion = await getSesion();
   if (!sesion) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-
-  if (!puedeEditarPrecios(sesion.rol)) {
-    return NextResponse.json(
-      { error: "Tu usuario no tiene permiso para editar precios." },
-      { status: 403 }
-    );
-  }
-
-  const { precio_hasta, precio_desde, fecha_corte } = await req.json();
-
-  if (
-    typeof precio_hasta !== "number" ||
-    typeof precio_desde !== "number" ||
-    !fecha_corte ||
-    precio_hasta < 0 ||
-    precio_desde < 0
-  ) {
-    return NextResponse.json({ error: "Los valores de precio no son válidos." }, { status: 400 });
-  }
-
-  const info = await db
-    .prepare(
-      "UPDATE productos SET precio_hasta = ?, precio_desde = ?, fecha_corte = ? WHERE id = ?"
-    )
-    .run(precio_hasta, precio_desde, fecha_corte, params.id);
-
-  if (info.changes === 0) {
-    return NextResponse.json({ error: "Producto no encontrado." }, { status: 404 });
-  }
-
-  const producto = await db.prepare("SELECT * FROM productos WHERE id = ?").get(params.id);
-  return NextResponse.json({ ok: true, producto });
+  return NextResponse.json(
+    { error: "Los precios se cambian con el botón Cambiar precio." },
+    { status: 410 }
+  );
 }

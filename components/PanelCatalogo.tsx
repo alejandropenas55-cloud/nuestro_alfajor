@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CatalogoProducto } from "@/lib/catalogo";
 import { nombreProducto, type Producto } from "@/lib/producto-types";
 import { precioAR } from "@/lib/formato";
+import { comprimir } from "@/lib/comprimir-foto";
 
 // --------------------------------------------------------------------------
 // Editor del catálogo. Mismo login y mismos roles que el resto del panel:
@@ -12,7 +14,7 @@ import { precioAR } from "@/lib/formato";
 // (Alejandro/Javier/Mercedes) — Francisco mira y no toca, como en Compras.
 // --------------------------------------------------------------------------
 
-const COLORES: Array<[string, string]> = [
+export const COLORES: Array<[string, string]> = [
   ["#B14539", "Rojo (Maicena)"],
   ["#4C7A4A", "Verde (Frutal)"],
   ["#2E6E93", "Celeste (Santafesino)"],
@@ -31,21 +33,21 @@ type Borrador = {
   badge: string;
   tag_color: string;
   minimo_propio: string; // "" = entra en el mínimo general surtido
-  produccion_ref: string; // "" = sin vincular a un producto del sistema
 };
 
 export default function PanelCatalogo({
   productosIniciales,
   productosSistema,
   puedeEditar,
+  puedeDarAlta,
 }: {
   productosIniciales: CatalogoProducto[];
   productosSistema: Producto[];
   puedeEditar: boolean;
+  puedeDarAlta: boolean;
 }) {
   const router = useRouter();
   const [editando, setEditando] = useState<number | null>(null);
-  const [creando, setCreando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
 
@@ -116,45 +118,23 @@ export default function PanelCatalogo({
         </p>
       )}
 
-      {puedeEditar && !creando && (
-        <button
-          onClick={() => {
-            setCreando(true);
-            setEditando(null);
-          }}
-          className="btn-secundario"
-        >
+      {/* Los productos nuevos se dan de alta en un solo lugar: el formulario
+          de Nuevo producto crea el producto del sistema y, si se quiere, su
+          ficha del catálogo, ya vinculadas. */}
+      {puedeDarAlta && (
+        <Link href="/productos/nuevo" className="btn-secundario text-center">
           + Producto nuevo
-        </button>
+        </Link>
       )}
 
-      {creando && (
-        <Formulario
-          titulo="Producto nuevo"
-          inicial={{
-            nombre: "",
-            peso: "",
-            descripcion: "",
-            precio_minorista: "",
-            precio: "",
-            precio_distribuidor: "",
-            badge: "",
-            tag_color: COLORES[0][0],
-            minimo_propio: "",
-            produccion_ref: "",
-          }}
-          productosSistema={productosSistema}
-          ocupado={ocupado}
-          onCancelar={() => setCreando(false)}
-          onGuardar={async (b) => {
-            const ok = await llamar("/api/catalogo", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(aPayload(b)),
-            });
-            if (ok) setCreando(false);
-          }}
-        />
+      {puedeDarAlta && productos.some((p) => p.produccion_ref === null) && (
+        <Link
+          href="/productos/revisar"
+          className="rounded-2xl bg-masa-100 border-2 border-masa-300 p-4 text-sm text-dulce-700"
+        >
+          Hay fichas sin vincular a un producto del sistema. Si un cliente las
+          pide, hay que cargarlas a mano. <span className="font-semibold underline">Revisarlas</span>
+        </Link>
       )}
 
       {productos.map((p, i) => (
@@ -214,10 +194,7 @@ export default function PanelCatalogo({
           {puedeEditar && (
             <div className="mt-4 flex flex-wrap gap-2">
               <button
-                onClick={() => {
-                  setEditando(editando === p.id ? null : p.id);
-                  setCreando(false);
-                }}
+                onClick={() => setEditando(editando === p.id ? null : p.id)}
                 className="rounded-xl bg-masa-100 border-2 border-masa-300 px-4 py-2 text-sm font-display text-dulce-700"
               >
                 {editando === p.id ? "Cerrar" : "Editar"}
@@ -260,13 +237,12 @@ export default function PanelCatalogo({
                   badge: p.badge,
                   tag_color: p.tag_color,
                   minimo_propio: p.minimo_propio ? String(p.minimo_propio) : "",
-                  produccion_ref: p.produccion_ref ? String(p.produccion_ref) : "",
                 }}
-                productosSistema={productosSistema}
+                vinculado={productosSistema.find((x) => x.id === p.produccion_ref) ?? null}
                 ocupado={ocupado}
                 onCancelar={() => setEditando(null)}
                 onGuardar={async (b) => {
-                  const ok = await guardar(p.id, aPayload(b));
+                  const ok = await guardar(p.id, aPayload(b, p.produccion_ref !== null));
                   if (ok) setEditando(null);
                 }}
               />
@@ -282,17 +258,19 @@ export default function PanelCatalogo({
 
 /**
  * Del borrador (todo texto, como lo tipea la persona) al cuerpo que espera la
- * API. Los tres precios viajan igual: campo vacío = "a confirmar" (NULL). El
- * vínculo con el producto del sistema sigue la misma regla: vacío = NULL.
+ * API. En una ficha vinculada los precios no viajan: salen del historial del
+ * producto del sistema y se cambian con "Cambiar precio". En una sin vincular,
+ * campo vacío = "a confirmar" (NULL). El vínculo no se toca desde acá.
  */
-function aPayload(b: Borrador) {
+function aPayload(b: Borrador, vinculada: boolean) {
   const n = (v: string) => (v.trim() === "" ? null : Number(v));
+  const { precio_minorista, precio, precio_distribuidor, ...resto } = b;
+  if (vinculada) return resto;
   return {
-    ...b,
-    precio_minorista: n(b.precio_minorista),
-    precio: n(b.precio),
-    precio_distribuidor: n(b.precio_distribuidor),
-    produccion_ref: n(b.produccion_ref),
+    ...resto,
+    precio_minorista: n(precio_minorista),
+    precio: n(precio),
+    precio_distribuidor: n(precio_distribuidor),
   };
 }
 
@@ -345,14 +323,14 @@ function BotonChico({
 function Formulario({
   titulo,
   inicial,
-  productosSistema,
+  vinculado,
   ocupado,
   onGuardar,
   onCancelar,
 }: {
   titulo: string;
   inicial: Borrador;
-  productosSistema: Producto[];
+  vinculado: Producto | null;
   ocupado: boolean;
   onGuardar: (b: Borrador) => void;
   onCancelar: () => void;
@@ -394,6 +372,21 @@ function Formulario({
 
       {/* Las tres listas se cargan a mano, una por canal: los precios
           comerciales casi nunca salen de aplicarle un porcentaje a otro. */}
+      {vinculado ? (
+        <div className="rounded-2xl border-2 border-masa-100 p-3 flex flex-col gap-2">
+          <p className="text-sm font-semibold text-dulce-600">Precios por paquete</p>
+          <FilaPrecio label="Consumidor final" valor={inicial.precio_minorista} />
+          <FilaPrecio label="Mayorista" valor={inicial.precio} />
+          <FilaPrecio label="Distribuidor" valor={inicial.precio_distribuidor} />
+          <p className="text-xs text-dulce-400">
+            Salen de {nombreProducto(vinculado)}. Para cambiarlos usá{" "}
+            <Link href={`/config?precio=${vinculado.id}`} className="font-semibold underline text-dulce-600">
+              Cambiar precio
+            </Link>
+            , que pide desde qué fecha rige.
+          </p>
+        </div>
+      ) : (
       <div className="rounded-2xl border-2 border-masa-100 p-3 flex flex-col gap-3">
         <p className="text-sm font-semibold text-dulce-600">Precios por paquete</p>
         <PrecioCanal
@@ -419,32 +412,15 @@ function Formulario({
         />
         <p className="text-xs text-dulce-400">
           El que dejes vacío aparece como &quot;Precio a confirmar&quot; en esa
-          página. Las otras dos no se ven afectadas.
+          página. Las otras dos no se ven afectadas. Esta ficha no está
+          vinculada a un producto del sistema:{" "}
+          <Link href="/productos/revisar" className="font-semibold underline text-dulce-600">
+            vincularla
+          </Link>
+          .
         </p>
       </div>
-
-      {/* El puente entre las dos listas de productos: la comercial (esta) y la
-          operativa (Pedidos y Producción). Sin este vínculo, un pedido pegado
-          desde el catálogo no puede cargar este producto solo. */}
-      <Campo label="Producto del sistema al que corresponde">
-        <select
-          className="input-grande !text-base !py-3"
-          value={b.produccion_ref}
-          onChange={(e) => set("produccion_ref", e.target.value)}
-        >
-          <option value="">— Sin vincular —</option>
-          {productosSistema.map((p) => (
-            <option key={p.id} value={String(p.id)}>
-              {nombreProducto(p)}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-dulce-400 mt-1.5">
-          Es el mismo producto, escrito como lo llama el sistema por dentro. Se
-          usa cuando pegás en Pedidos un mensaje que salió de este catálogo: sin
-          vincular, ese renglón te lo va a marcar como no reconocido.
-        </p>
-      </Campo>
+      )}
 
       <Campo label="Mínimo de compra propio (opcional)">
         <input
@@ -539,6 +515,17 @@ function PrecioCanal({
   );
 }
 
+function FilaPrecio({ label, valor }: { label: string; valor: string }) {
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-dulce-700">{label}</span>
+      <span className="tabular-nums font-display text-dulce-700">
+        {valor === "" ? "A confirmar" : precioAR(Number(valor))}
+      </span>
+    </div>
+  );
+}
+
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -627,39 +614,3 @@ function SubirFoto({
   );
 }
 
-/**
- * Redimensiona y comprime en el celular ANTES de subir: las fotos de
- * packaging salen de la cámara con ~1 MB o más y no hace falta nada de eso
- * para una tarjeta de catálogo. Queda en ~100-200 KB sin diferencia visible.
- */
-async function comprimir(archivo: File): Promise<Blob> {
-  const LADO_MAX = 1000;
-  const url = URL.createObjectURL(archivo);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = () => rej(new Error("imagen inválida"));
-      i.src = url;
-    });
-
-    const escala = Math.min(1, LADO_MAX / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.width * escala);
-    canvas.height = Math.round(img.height * escala);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return archivo;
-    // Fondo blanco: si la original es PNG con transparencia, al pasar a JPEG
-    // el transparente quedaría negro.
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-    const blob = await new Promise<Blob | null>((res) =>
-      canvas.toBlob(res, "image/jpeg", 0.72)
-    );
-    return blob ?? archivo;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}

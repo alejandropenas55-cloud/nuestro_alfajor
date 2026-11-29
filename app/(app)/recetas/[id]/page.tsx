@@ -1,6 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import { getSesion, puedeVerCostos } from "@/lib/session";
-import { getProducto, listarProductos, nombreProducto, precioVigente } from "@/lib/pricing";
+import { getProducto, listarProductos, nombreProducto, precioMayoristaHoy } from "@/lib/pricing";
 import { listarRecetaDeProducto } from "@/lib/receta";
 import { listarInsumos } from "@/lib/insumos";
 import PanelReceta from "@/components/PanelReceta";
@@ -21,8 +21,7 @@ export default async function RecetaProductoPage({ params }: { params: { id: str
     listarInsumos(),
     listarProductos(),
   ]);
-  const hoy = new Date().toISOString().slice(0, 10);
-  const precioVenta = precioVigente(producto, hoy);
+  const precioVenta = (await precioMayoristaHoy(producto.id)) ?? 0;
 
   return (
     <div className="flex flex-col gap-4">

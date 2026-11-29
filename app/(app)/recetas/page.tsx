@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSesion, puedeVerCostos } from "@/lib/session";
-import { listarProductos, nombreProducto, precioVigente } from "@/lib/pricing";
+import { cargarHistorial, listarProductos, nombreProducto, preciosHoy } from "@/lib/pricing";
 import { costoProducto } from "@/lib/receta";
 import SubNavCostos from "@/components/SubNavCostos";
 
@@ -11,13 +11,12 @@ export default async function RecetasPage() {
   const sesion = await getSesion();
   if (!sesion || !puedeVerCostos(sesion.rol)) redirect("/pedidos");
 
-  const productos = await listarProductos();
-  const hoy = new Date().toISOString().slice(0, 10);
+  const [productos, hist] = await Promise.all([listarProductos(), cargarHistorial()]);
 
   const filas = await Promise.all(
     productos.map(async (p) => {
       const costo = await costoProducto(p.id);
-      const precioVenta = precioVigente(p, hoy);
+      const precioVenta = preciosHoy(hist, p.id).mayorista ?? 0;
       return { producto: p, costo, precioVenta };
     })
   );

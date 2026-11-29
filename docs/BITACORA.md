@@ -18,6 +18,196 @@
 
 ---
 
+## 28 de noviembre de 2026 — Alta unificada de productos: programada y probada en dev
+
+Está hecho y probado **solo en la base de prueba**. No se publicó ni se hizo commit.
+Incluye cinco cosas:
+- **Precios con fecha** para las tres listas: se puede cambiar un precio desde un día, ver antes qué pedidos abiertos se recalculan, y anular un cambio programado.
+- **Alta de producto** (Francisco puede crear, no tocar precios).
+- **Vincular fichas del catálogo**.
+- **Datos del emisor** en Config.
+- **Enviar remito**: numera R-000001 en adelante sin repetir, pasa el pedido a Remito Enviado, lo congela (sin editar, sin volver a Pendiente) y genera un PDF con el logo. El PDF dice "Documento no válido como factura", lleva el bloque "Recibí conforme" y la leyenda de 30 días.
+
+Se probó con el pedido de prueba de Juan Pablo (R-000001).
+
+Quedan dos cosas para el día que se publique:
+- Falta que **Javier y Mercedes** decidan el precio mayorista de Frutal/Santafesino x7 ($2.500 o $2.800).
+- Al publicar, /mayorista va a mostrar el precio del sistema.
+
+## 28 de noviembre de 2026 — Alta unificada de productos: relevamiento y decisiones
+
+Antes de programar el spec de alta unificada se relevó el sistema
+(`docs/relevamiento-alta-unificada-2026-11-28.md`). El spec suponía un solo
+precio por producto, y hay tres listas. Decisiones de Alejandro:
+- las fechas de vigencia rigen para **las tres listas** (mayorista, consumidor
+  final y distribuidor);
+- "Enviar remito" numera, **congela los precios y bloquea el pedido**;
+- Alejandro sigue pudiendo cambiar precios;
+- un producto nuevo avisa que no entra en producción, y **no se pueden crear
+  productos nuevos en bandeja x18**;
+- el nombre sigue siendo línea + formato.
+
+Queda abierto qué precio mayorista vale para Frutal y Santafesino ($2.500 o
+$2.800, lo definen Javier y Mercedes). Tampoco se revisaron todavía staging y
+producción.
+
+## 20 de octubre de 2026 — Ariel en Paraná: recomendación de aceptar con condiciones
+
+Análisis en `docs/ariel-parana-2026-10-20.html`, con ventas reales de agosto y
+septiembre. Paraná es el 62% de la venta ($14,8 M/mes, 120 clientes), pero casi
+toda es de escuelas, clubes, parroquias y particulares que revenden: los kioscos y
+negocios, que es lo que atiende Ariel, son 4 clientes y el 1,4%. Con la regla de
+"solo comercios" la pérdida máxima es ~$48.000/mes; sin reglas, ~$2,2 M/mes.
+Condiciones propuestas: solo kioscos/almacenes, lista de clientes que no se tocan,
+sin exclusividad, no vender a revendedores, cupo en temporada escolar, reporte
+mensual y revisión a fines de enero. Ariel tiene que traer 0,4 paquetes nuevos por
+cada uno que se pase de un cliente directo. **Falta:** que lo decidan Javier y
+Mercedes, y preguntarle a Ariel cuántos kioscos y cajas calcula en Paraná.
+
+---
+
+## 20 de octubre de 2026 — Ariel no va a la costa: pide solo Paraná
+
+Ariel no avanza con la costa del río Uruguay; pidió distribuir Nuestro Alfajor solo
+en Paraná. **Reemplaza la opción D tal como estaba** (Ariel en la costa con zona
+exclusiva, propuesta del 5/10). La costa queda libre y la lista de candidatos del
+documento de distribuidores pasa a ser el plan principal: Maiocco y Zerba primero.
+**A resolver con Javier y Mercedes:** Paraná es donde la fábrica ya vende directo
+(80 clientes en agosto). Un distribuidor ahí a mayorista −15% puede quedarse con
+clientes que hoy pagan precio mayorista. Si se acepta, como mínimo: sin
+exclusividad y solo comercios que hoy no nos compran (con la lista de clientes
+actuales afuera, como ya decía la propuesta).
+
+---
+
+## 20 de octubre de 2026 — Otros distribuidores posibles para la costa del Uruguay
+
+Se armó `docs/distribuidores-costa-uruguay-2026-10-20.html` con 13 candidatos
+calificados sobre 100 puntos según las reglas del trato con Ariel (cobertura de la
+costa, canal kiosco, reparto frecuente por la vida útil de 30 días, volumen para 15
+cajas, cartera, turismo de verano, formalidad). Nivel 1: **Maiocco** (Concordia,
+cubre toda la costa con flota propia, 88) y **Zerba SRL** (Concordia, 73). Nivel 2
+para ciudades sueltas, con Caramel (Colón) como la de turismo.
+**Por qué:** plan B si Ariel no avanza, o para las localidades que él no recorra. No
+cerrar con otro en una ciudad de Ariel mientras dure su prueba (oct-dic): se le
+ofreció exclusividad. Los puntajes son preliminares, salen de webs y guías; falta
+llamar con el guion de 8 preguntas del documento. El resultado del 8/10 con Ariel
+todavía no está anotado acá.
+
+---
+
+## 5 de octubre de 2026 — Ariel: su volumen de hoy y cómo entraríamos
+
+En la reunión, Ariel contó que hoy reparte **40 cajas de 16 docenas** de
+santafesinos que compra en Santa Fe con su propia marca: **7.680 alfajores**
+(≈ 1.097 paquetes x7, unas 73 cajas nuestras) que coloca en dos días, en un
+recorrido que hace cada 15 días. Es **su volumen actual, no nuestro pedido.**
+**Reemplaza el dato del 30/09** (40 cajas de 10 paquetes de una docena, 4.800
+alfajores): Alejandro confirmó que ese estaba mal y el bueno es este, un 60% más.
+Como techo (si todo lo que reparte fuera nuestro), en paquetes x7 por mes:
+2.194 con recorrido cada 15 días y 4.754 en verano (semanal). Contra lo que falta
+para no perder plata, cubre el 77% de enero y el 106% de febrero a ritmo normal;
+a ritmo de verano, el 167% y el 230%.
+
+Nuestra entrada: en principio solo alfajores, y de a poco, **5 paquetes por
+cliente** para ver cómo rotan y no tener vencimientos. Todavía no hay fecha.
+Ariel viaja el 6/10 con la caja de muestra gratis y el jueves 8/10 se vuelven a
+reunir para ver cómo le fue. **Choque a resolver:** la compra mínima de
+distribuidor es de 15 cajas (225 paquetes); a 5 paquetes por cliente eso pide 45
+clientes en el primer recorrido.
+
+**Lo que paga hoy (de memoria de Alejandro, a confirmar):** unos **$6.000 la
+docena** de santafesinos en Santa Fe, o sea $500 por alfajor. Nuestra lista de
+distribuidor sale más barata por alfajor: Maicena x7 $329, Frutal y Santafesino
+$379, Chocolates $486. Falta comparar tamaño y peso de cada alfajor antes de
+usar esto como argumento.
+
+---
+
+## 5 de octubre de 2026 — Propuesta de acuerdo para Ariel Badaracco (distribuidor costa del Uruguay)
+
+Alejandro se junta hoy con Ariel para dejarle una caja de muestra y una propuesta
+de acuerdo (`docs/propuesta-distribucion-ariel-2026-10-05.html`). Se arma como
+"lo que te damos / lo que te pedimos": zona exclusiva ↔ 60 cajas por trimestre;
+precio −15% con 15 días de aviso de aumento ↔ pago al retirar los 3 primeros
+pedidos y después cuenta corriente a 15 días; producción reservada en enero,
+febrero y julio ↔ pedidos con 3 días (7 en temporada); 20 días de vida útil
+mínima y reposición ↔ almacenamiento y rotación; salida con 30 días de aviso.
+Bonificación de 5% el mes que pase las 50 cajas. Marca: siempre Nuestro Alfajor (Alejandro
+descartó la opción de vender con la marca propia de Ariel). Prueba de octubre a diciembre
+sin mínimo trimestral; desde enero de 2027, contrato por 12 meses. Es una
+propuesta para conversar, no un contrato: no tiene costos ni piso. Los números
+(60 cajas, 5%, 15 días) son propuesta de Palanca y faltan validar con Javier y
+Mercedes.
+
+---
+
+## 5 de octubre de 2026 — Distribuidor: compra mínima de 15 cajas
+
+El canal distribuidor deja de ser "sin mínimo": la compra mínima es **15 cajas
+por pedido** (la caja de alfajores x7 trae 15 paquetes). Se ve en la bajada y en
+la solapa Pedidos de /distribuidor, y como condición comercial propia del canal
+(la de mayorista, 15 paquetes, sigue igual y ya no se muestra a distribuidores).
+Es solo texto: el pedido no lo controla. Publicado y verificado en vivo.
+
+---
+
+## 5 de octubre de 2026 — Lista de precios nueva desde el 10 de octubre, en los tres canales
+
+Javier y Mercedes pasaron la lista mayorista nueva desde el 10/10: Maicena x7
+$2.700, x14 $5.400, Frutal y Santafesino $3.100, Chocolates $4.000 (sin cambio),
+Pepas $3.000. El mismo aumento en porcentaje se aplica a los otros canales:
+
+| Producto | Mayorista | Consumidor final | Distribuidor |
+|---|---|---|---|
+| Maicena x7 | 2.700 | 4.700 | 2.300 |
+| Maicena x14 | 5.400 | 9.300 | 4.600 |
+| Frutal / Santafesino x7 | 3.100 | 5.200 | 2.650 |
+| Chocolates x7 | 4.000 | 5.500 | 3.400 |
+| Pepas | 3.000 | 4.300 | 2.550 |
+
+Consumidor final redondeado a $100; distribuidor sigue la regla de mayorista −15%
+redondeado a $50. Pepas de Arándano y Frutos del Bosque no se tocaron (pausadas).
+La lista mayorista de pedidos ya estaba programada en `productos` (fecha de corte
+2026-10-10). **Cambio:** Alejandro pidió que las páginas muestren la lista nueva
+desde el mismo 5/10, así que el catálogo (consumidor final, mayorista y
+distribuidor) se actualizó ese día y se canceló la tarea programada del 10/10.
+Los pedidos mayoristas con entrega antes del 10/10 siguen saliendo a precio viejo. Reemplaza la nota de abajo que
+hablaba solo del Maicena x7.
+
+---
+
+## 5 de octubre de 2026 — Nueva lista de distribuidor y receta del Maicena x7 corregida
+
+**Qué se decidió.** La lista de distribuidor pasa a ser la mayorista menos 15%
+(antes era menos 8%): Maicena x7 $2.200, x14 $4.400, Frutal y Santafesino
+$2.550, los dos chocolates $3.400, Pepas $2.400. Ya está cargada en la base real
+y verificada en vivo en /distribuidor. Se fijó también un piso de negociación
+(costo de hacerlo × 1,4): Santafesino $1.850, Maicena x7 $1.800. Todo está en
+`docs/precio-distribuidor-2026-10-05.html` (uso interno, el piso no se le muestra
+al distribuidor).
+
+**Por qué.** Con 8% de descuento un distribuidor que revende a precio mayorista
+no gana nada. Con 15% Nuestro Alfajor sigue dejando más del 40% en los
+alfajores, y el volumen del distribuidor cae en los meses de valle.
+
+**Agregado el mismo día.** El Maicena x7 sube a $2.700 mayorista desde el
+10/10 (los demás productos no cambian), y el distribuidor acompaña a $2.300.
+La lista mayorista quedó programada en `productos` (fecha de corte 2026-10-10).
+El catálogo (/mayorista y /distribuidor) no tiene fecha: lo actualiza una tarea
+programada de Claude el 10/10 a las 00:05, que corre con la app abierta.
+
+**Sobre la receta del Maicena x7.** En la base, las líneas de masa del
+Maicena x7 tenían las cantidades de un amasijo entero; se dividieron por 107,7.
+Ese error ya estaba resuelto desde el 30/09 en el sistema (ver entrada del 30/09:
+la masa se calcula desde el amasijo y esas líneas se ignoran), así que el arreglo
+en la base no cambia nada de lo que se ve. Los costos de la lista coinciden con
+los del sistema (Maicena x7 ≈ $1.075 de materia prima y envase).
+
+---
+
+---
+
 ## 30 de septiembre de 2026 — La masa de las recetas se calcula sola desde el amasijo
 
 Alejandro detectó que en /recetas la masa de Maicena x7 tenía cargado el
@@ -45,6 +235,19 @@ glasé y packaging de `lib/produccion.ts`). El orden vive en `lib/receta.ts`.
 Un insumo nuevo que no esté en esas listas (p. ej. los chocolates de cobertura)
 se ubica por palabra clave en su etapa y va al final de ella. El desplegable
 para agregar un insumo sigue alfabético, porque ahí sirve para buscar.
+
+---
+
+## 29 de septiembre de 2026 — Borrador de la propuesta octubre-diciembre, con cuatro opciones
+
+Para la entrega del viernes 2/10 se armó `docs/como-seguimos-hasta-diciembre-2026-10-02.html`.
+Tiene el número del verano (fijos de ~$6M/mes calculados con Javier y Mercedes →
+3.372 paquetes/mes para empatar, pozo de ~$8,8M entre enero y febrero) y las opciones
+para seguir. A las tres que ya había (A ellos ejecutan, B Alejandro vende, C Alejandro
+con Francisco) se sumó la **D: la costa del río Uruguay la vende un distribuidor**, con
+Ariel como primer candidato (Javier y Mercedes ya saben de él). La D es la recomendada:
+no suma costos fijos y el santafesino no pasa por el amasijo. Precios con base en
+$400.000/mes; en la D, Alejandro cobra solo de Nuestro Alfajor.
 
 ---
 

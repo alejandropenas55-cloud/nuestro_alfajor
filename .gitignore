@@ -17,3 +17,4 @@ tsconfig.tsbuildinfo
 /scripts/probar-etapa.ps1
 /scripts/volver-a-main.ps1
 /scripts/probar-desarrollo.ps1
+graphify-out/

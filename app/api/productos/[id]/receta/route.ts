@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getSesion, puedeVerCostos } from "@/lib/session";
-import { getProducto, precioVigente } from "@/lib/pricing";
+import { getProducto, precioMayoristaHoy } from "@/lib/pricing";
 import { listarRecetaDeProducto, costoProducto } from "@/lib/receta";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -17,8 +17,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const lineas = await listarRecetaDeProducto(productoId);
   const costoTotal = await costoProducto(productoId);
-  const hoy = new Date().toISOString().slice(0, 10);
-  const precioVenta = precioVigente(producto, hoy);
+  const precioVenta = (await precioMayoristaHoy(productoId)) ?? 0;
 
   return NextResponse.json({ producto, lineas, costoTotal, precioVenta });
 }

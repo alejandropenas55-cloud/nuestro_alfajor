@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getSesion } from "@/lib/session";
-import {
-  cargarPreciosDelCanal,
-  getProducto,
-  normalizarCanal,
-  precioParaPedido,
-} from "@/lib/pricing";
+import { normalizarCanal } from "@/lib/pricing";
+import { pedidoCongelado, valorizarItems } from "@/lib/pedidos-precios";
 import { generarTextoRemito } from "@/lib/remito";
 
 const ESTADOS_VALIDOS = ["Pendiente", "Remito Enviado", "Entregado"];
@@ -22,14 +18,30 @@ export async function PATCH(
     return NextResponse.json({ error: "Estado inválido." }, { status: 400 });
   }
 
-  const info = await db
-    .prepare("UPDATE pedidos SET estado = ? WHERE id = ?")
-    .run(estado, params.id);
+  const pedido = (await db
+    .prepare("SELECT estado, remito_numero FROM pedidos WHERE id = ?")
+    .get(params.id)) as { estado: string; remito_numero: string | null } | undefined;
+  if (!pedido) return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
 
-  if (info.changes === 0) {
-    return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
+  // Con remito emitido el pedido ya no vuelve a Pendiente: sus precios
+  // quedaron congelados en el remito que recibió el cliente.
+  if (estado === "Pendiente" && pedido.remito_numero) {
+    return NextResponse.json(
+      { error: `Este pedido ya tiene el remito ${pedido.remito_numero} emitido: no puede volver a Pendiente.` },
+      { status: 409 }
+    );
+  }
+  // "Remito Enviado" se pone con el botón Enviar remito, que además le da
+  // número y congela los precios. Los pedidos que ya estaban en ese estado
+  // antes de que existiera el número se pueden seguir moviendo.
+  if (estado === "Remito Enviado" && !pedido.remito_numero && pedido.estado === "Pendiente") {
+    return NextResponse.json(
+      { error: "Para pasar a Remito Enviado usá el botón Enviar remito." },
+      { status: 409 }
+    );
   }
 
+  await db.prepare("UPDATE pedidos SET estado = ? WHERE id = ?").run(estado, params.id);
   return NextResponse.json({ ok: true });
 }
 
@@ -60,17 +72,24 @@ export async function PUT(
     | undefined;
   if (!cliente) return NextResponse.json({ error: "Cliente no encontrado." }, { status: 404 });
 
-  const preciosDelCanal = await cargarPreciosDelCanal(canal);
-  const itemsResueltos = await Promise.all(
-    items
-      .filter((it) => it.cantidad > 0)
-      .map(async (it) => {
-        const producto = await getProducto(it.producto_id);
-        if (!producto) throw new Error("Producto no encontrado: " + it.producto_id);
-        const precioUnitario = precioParaPedido(producto, fecha_entrega, preciosDelCanal);
-        return { producto, cantidad: it.cantidad, precioUnitario };
-      })
-  );
+  const actual = (await db
+    .prepare("SELECT estado, remito_numero FROM pedidos WHERE id = ?")
+    .get(params.id)) as { estado: string; remito_numero: string | null } | undefined;
+  if (!actual) return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
+  if (pedidoCongelado(actual)) {
+    return NextResponse.json(
+      {
+        error: actual.remito_numero
+          ? `Este pedido ya tiene el remito ${actual.remito_numero} emitido: no se puede editar.`
+          : "Solo se pueden editar los pedidos pendientes.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const valorizado = await valorizarItems(items, canal, fecha_entrega);
+  if (!valorizado.ok) return NextResponse.json({ error: valorizado.error }, { status: 400 });
+  const itemsResueltos = valorizado.items;
 
   if (!itemsResueltos.length) {
     return NextResponse.json({ error: "El pedido no tiene cantidades cargadas." }, { status: 400 });
@@ -87,12 +106,13 @@ export async function PUT(
   const tx = await db.client.transaction("write");
   try {
     const info = await tx.execute({
-      sql: `UPDATE pedidos SET cliente_id = ?, fecha_entrega = ?, texto_remito = ?, canal = ? WHERE id = ?`,
+      sql: `UPDATE pedidos SET cliente_id = ?, fecha_entrega = ?, texto_remito = ?, canal = ?
+            WHERE id = ? AND estado = 'Pendiente' AND remito_numero IS NULL`,
       args: [cliente_id, fecha_entrega, textoRemito, canal, params.id],
     });
     if (info.rowsAffected === 0) {
       await tx.rollback();
-      return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
+      return NextResponse.json({ error: "El pedido cambió mientras lo editabas. Volvé a abrirlo." }, { status: 409 });
     }
     await tx.execute({ sql: "DELETE FROM pedido_items WHERE pedido_id = ?", args: [params.id] });
     for (const it of itemsResueltos) {

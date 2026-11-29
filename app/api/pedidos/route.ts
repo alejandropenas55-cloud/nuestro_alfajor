@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/db";
 import { getSesion } from "@/lib/session";
-import {
-  cargarPreciosDelCanal,
-  getProducto,
-  normalizarCanal,
-  precioParaPedido,
-} from "@/lib/pricing";
+import { hoyAR, normalizarCanal } from "@/lib/pricing";
+import { valorizarItems } from "@/lib/pedidos-precios";
 import { generarTextoRemito } from "@/lib/remito";
 
 const ESTADOS_VALIDOS = ["Pendiente", "Remito Enviado", "Entregado"];
@@ -102,17 +98,9 @@ export async function POST(req: NextRequest) {
     | undefined;
   if (!cliente) return NextResponse.json({ error: "Cliente no encontrado." }, { status: 404 });
 
-  const preciosDelCanal = await cargarPreciosDelCanal(canal);
-  const itemsResueltos = await Promise.all(
-    items
-      .filter((it) => it.cantidad > 0)
-      .map(async (it) => {
-        const producto = await getProducto(it.producto_id);
-        if (!producto) throw new Error("Producto no encontrado: " + it.producto_id);
-        const precioUnitario = precioParaPedido(producto, fecha_entrega, preciosDelCanal);
-        return { producto, cantidad: it.cantidad, precioUnitario };
-      })
-  );
+  const valorizado = await valorizarItems(items, canal, fecha_entrega);
+  if (!valorizado.ok) return NextResponse.json({ error: valorizado.error }, { status: 400 });
+  const itemsResueltos = valorizado.items;
 
   if (!itemsResueltos.length) {
     return NextResponse.json({ error: "El pedido no tiene cantidades cargadas." }, { status: 400 });
@@ -125,7 +113,7 @@ export async function POST(req: NextRequest) {
     canal,
   });
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyAR();
 
   await db.ensureSchema();
   const tx = await db.client.transaction("write");

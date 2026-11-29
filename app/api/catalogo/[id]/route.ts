@@ -21,13 +21,9 @@ const CAMPOS: Record<string, (v: unknown) => unknown> = {
     const n = Math.round(Number(v) || 0);
     return n > 0 ? n : null;
   },
-  // Producto operativo (tabla "productos") al que corresponde este producto
-  // comercial. Vacío = sin vincular: los pedidos pegados desde el catálogo no
-  // van a poder cargar este producto solos.
-  produccion_ref: (v) => {
-    const n = Math.round(Number(v) || 0);
-    return n > 0 ? n : null;
-  },
+  // produccion_ref ya no se cambia acá: vincular una ficha con su producto
+  // pasa por "Revisar productos" (/api/catalogo/[id]/vincular), que controla
+  // que un producto no quede con dos fichas.
 };
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -41,6 +37,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const body = await req.json();
+  const fila = (await db
+    .prepare("SELECT produccion_ref FROM catalogo_productos WHERE id = ?")
+    .get(params.id)) as { produccion_ref: number | null } | undefined;
+  if (!fila) return NextResponse.json({ error: "Producto no encontrado." }, { status: 404 });
+  const vinculada = fila.produccion_ref !== null && fila.produccion_ref !== undefined;
+
+  if ("produccion_ref" in body) {
+    const pedido = Math.round(Number(body.produccion_ref) || 0) || null;
+    if (pedido !== (vinculada ? Number(fila.produccion_ref) : null)) {
+      return NextResponse.json(
+        { error: "Para vincular esta ficha con un producto del sistema usá Revisar productos." },
+        { status: 409 }
+      );
+    }
+  }
+
   const sets: string[] = [];
   const valores: unknown[] = [];
 
@@ -53,8 +65,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   // Los precios van aparte porque null es un valor válido ("a confirmar") y
   // no un "no vino en el body".
+  // En una ficha vinculada los precios salen del historial del producto y se
+  // cambian con "Cambiar precio" (con fecha de vigencia). Acá se ignoran.
   for (const campo of ["precio", "precio_minorista", "precio_distribuidor"]) {
-    if (!(campo in body)) continue;
+    if (!(campo in body) || vinculada) continue;
     const precio = normalizarPrecio(body[campo]);
     if (precio === undefined) {
       return NextResponse.json({ error: "Alguno de los precios no es válido." }, { status: 400 });
@@ -80,6 +94,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   revalidatePath("/catalogo");
+  revalidatePath("/mayorista");
+  revalidatePath("/distribuidor");
   return NextResponse.json({ ok: true });
 }
 

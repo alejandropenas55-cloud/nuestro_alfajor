@@ -1,4 +1,4 @@
-import { getSesion, puedeEditarPrecios } from "@/lib/session";
+import { getSesion, puedeDarAlta, puedeEditarPrecios } from "@/lib/session";
 import { leerTextos, listarCatalogoCompleto } from "@/lib/catalogo";
 import { listarProductos } from "@/lib/pricing";
 import PanelCatalogo from "@/components/PanelCatalogo";
@@ -41,6 +41,7 @@ export default async function CatalogoInternoPage() {
         productosIniciales={productos}
         productosSistema={productosSistema}
         puedeEditar={puedeEditarPrecios(sesion?.rol ?? "")}
+        puedeDarAlta={puedeDarAlta(sesion?.rol ?? "")}
       />
     </div>
   );

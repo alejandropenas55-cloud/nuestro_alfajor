@@ -1,5 +1,6 @@
 import { listarClientes } from "@/lib/clientes";
-import { listarProductos } from "@/lib/pricing";
+import { listarProductosVendibles } from "@/lib/pricing";
+import { cambiosProgramadosParaPedidos } from "@/lib/pedidos-precios";
 import { listarCatalogoParaPegar } from "@/lib/catalogo";
 import FormNuevoPedido from "@/components/FormNuevoPedido";
 
@@ -10,10 +11,11 @@ export default async function NuevoPedidoPage({
 }: {
   searchParams: { fecha?: string };
 }) {
-  const [clientes, productos, catalogoWeb] = await Promise.all([
+  const [clientes, productos, catalogoWeb, cambiosProgramados] = await Promise.all([
     listarClientes(),
-    listarProductos(),
+    listarProductosVendibles(),
     listarCatalogoParaPegar(),
+    cambiosProgramadosParaPedidos(),
   ]);
 
   return (
@@ -24,6 +26,7 @@ export default async function NuevoPedidoPage({
         productos={productos}
         catalogoWeb={catalogoWeb}
         fechaEntregaInicial={searchParams.fecha}
+        cambiosProgramados={cambiosProgramados}
       />
     </div>
   );

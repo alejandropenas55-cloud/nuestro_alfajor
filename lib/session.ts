@@ -41,6 +41,16 @@ export function puedeEditarPrecios(rol: string): boolean {
 }
 
 /**
+ * Alta de productos (crear el producto, publicarlo en el catálogo, vincular
+ * una ficha del catálogo con su producto). Francisco también: carga
+ * productos aunque no toque precios. Los precios siguen siendo solo de
+ * puedeEditarPrecios, también dentro del formulario de alta.
+ */
+export function puedeDarAlta(rol: string): boolean {
+  return ["alejandro", "javier", "mercedes", "francisco"].includes(rol);
+}
+
+/**
  * Orden de Compra (Etapa 3): hoja sensible con precios de proveedores.
  * Mismo criterio de acceso que los precios de venta — Francisco no la ve.
  * Es una función separada de puedeEditarPrecios porque son permisos

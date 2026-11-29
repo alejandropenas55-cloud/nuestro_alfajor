@@ -1,4 +1,5 @@
 import db from "./db";
+import { cargarHistorial, preciosHoy } from "./pricing";
 
 // --------------------------------------------------------------------------
 // Catálogo público — una sola fuente de verdad: la tabla catalogo_productos.
@@ -60,14 +61,32 @@ function aPlano<T>(filas: any[]): T[] {
   return filas.map((f) => ({ ...f })) as T[];
 }
 
+/**
+ * En las fichas vinculadas a un producto del sistema, los tres precios salen
+ * del historial (lo vigente hoy). La copia guardada en catalogo_productos ya
+ * no manda: así catálogo, pedidos y listas muestran siempre lo mismo. Las
+ * fichas sin vincular siguen con su propio precio.
+ */
+async function conPreciosDelHistorial(filas: CatalogoProducto[]): Promise<CatalogoProducto[]> {
+  if (!filas.some((f) => f.produccion_ref)) return filas;
+  const hist = await cargarHistorial();
+  return filas.map((f) => {
+    if (!f.produccion_ref) return f;
+    const p = preciosHoy(hist, Number(f.produccion_ref));
+    return { ...f, precio: p.mayorista, precio_minorista: p.minorista, precio_distribuidor: p.distribuidor };
+  });
+}
+
 export async function listarCatalogoPublico(): Promise<CatalogoProducto[]> {
   await seedSiVacio();
-  return aPlano<CatalogoProducto>(
-    await db
-      .prepare(
-        `SELECT ${COLUMNAS} FROM catalogo_productos WHERE activo = 1 ORDER BY orden, id`
-      )
-      .all()
+  return conPreciosDelHistorial(
+    aPlano<CatalogoProducto>(
+      await db
+        .prepare(
+          `SELECT ${COLUMNAS} FROM catalogo_productos WHERE activo = 1 ORDER BY orden, id`
+        )
+        .all()
+    )
   );
 }
 
@@ -89,10 +108,12 @@ export async function listarCatalogoParaPegar(): Promise<
 
 export async function listarCatalogoCompleto(): Promise<CatalogoProducto[]> {
   await seedSiVacio();
-  return aPlano<CatalogoProducto>(
-    await db
-      .prepare(`SELECT ${COLUMNAS} FROM catalogo_productos ORDER BY orden, id`)
-      .all()
+  return conPreciosDelHistorial(
+    aPlano<CatalogoProducto>(
+      await db
+        .prepare(`SELECT ${COLUMNAS} FROM catalogo_productos ORDER BY orden, id`)
+        .all()
+    )
   );
 }
 

@@ -1,289 +1,293 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { nombreProducto, type Producto } from "@/lib/producto-types";
+import Link from "next/link";
+import { precioAR, type Lista } from "@/lib/formato";
+
+export type CambioProgramadoVista = { id: number; lista: Lista; fecha: string; antes: number | null; despues: number };
+export type FilaPrecio = {
+  id: number;
+  nombre: string;
+  hoy: Record<Lista, number | null>;
+  programados: CambioProgramadoVista[];
+};
+
+type PedidoAfectado = { id: number; cliente: string; fecha_entrega: string; total_actual: number; total_nuevo: number };
+type Detalle = { lista: Lista; antes: number | null; despues: number; reemplaza: { id: number; fecha: string; precio: number }[] };
+
+const LISTAS: Array<[Lista, string]> = [
+  ["minorista", "Consumidor final"],
+  ["mayorista", "Mayorista"],
+  ["distribuidor", "Distribuidor"],
+];
+const NOMBRE: Record<Lista, string> = { minorista: "Consumidor final", mayorista: "Mayorista", distribuidor: "Distribuidor" };
+
+const fechaAR = (iso: string) => {
+  const [a, m, d] = iso.split("-");
+  return `${d}/${m}/${a}`;
+};
+const ver = (v: number | null) => (v === null ? "Sin precio" : precioAR(v));
 
 export default function PanelPrecios({
-  productosIniciales,
+  filas,
   puedeEditar,
+  puedeAlta,
+  abrirId,
+  hoy,
 }: {
-  productosIniciales: Producto[];
+  filas: FilaPrecio[];
   puedeEditar: boolean;
+  puedeAlta: boolean;
+  abrirId: number | null;
+  hoy: string;
 }) {
+  return (
+    <section className="card flex flex-col gap-4">
+      <div>
+        <p className="font-display text-dulce-700">Precios</p>
+        <p className="text-xs text-dulce-400 mt-1">
+          {puedeEditar
+            ? "Cada cambio rige desde la fecha que elijas. Los pedidos abiertos de esa fecha en adelante se recalculan; los que ya tienen remito no se tocan."
+            : "Los precios los cambian Javier y Mercedes o Alejandro."}
+        </p>
+      </div>
+      {filas.map((f) => (
+        <TarjetaPrecio key={f.id} fila={f} puedeEditar={puedeEditar} abrir={abrirId === f.id} hoy={hoy} />
+      ))}
+      {puedeAlta && (
+        <Link href="/productos/nuevo" className="btn-secundario text-center !py-3 !text-base">
+          + Producto nuevo
+        </Link>
+      )}
+    </section>
+  );
+}
+
+function TarjetaPrecio({ fila, puedeEditar, abrir, hoy }: { fila: FilaPrecio; puedeEditar: boolean; abrir: boolean; hoy: string }) {
   const router = useRouter();
-  const [productos, setProductos] = useState(productosIniciales);
-  const [editandoId, setEditandoId] = useState<number | null>(null);
-  const [borrador, setBorrador] = useState<Partial<Producto>>({});
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const [abierto, setAbierto] = useState(abrir && puedeEditar);
+  const [desde, setDesde] = useState(hoy);
+  const [nuevos, setNuevos] = useState<Record<Lista, string>>({ minorista: "", mayorista: "", distribuidor: "" });
+  const [preview, setPreview] = useState<{ cambios: Detalle[]; pedidos: PedidoAfectado[] } | null>(null);
+  const [anulando, setAnulando] = useState<{ cambio: CambioProgramadoVista; pedidos: PedidoAfectado[] } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState("");
 
-  const [agregandoAbierto, setAgregandoAbierto] = useState(false);
-  const [nuevo, setNuevo] = useState<Partial<Producto>>({ unidad: "paquete" });
-  const [agregando, setAgregando] = useState(false);
-  const [errorNuevo, setErrorNuevo] = useState<string | null>(null);
+  useEffect(() => {
+    if (abrir) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [abrir]);
 
-  function empezarEdicion(p: Producto) {
-    setEditandoId(p.id);
-    setBorrador({
-      precio_hasta: p.precio_hasta,
-      precio_desde: p.precio_desde,
-      fecha_corte: p.fecha_corte,
-    });
-    setError(null);
+  const sinPrecio = LISTAS.some(([l]) => fila.hoy[l] === null);
+
+  function cambiosElegidos() {
+    return LISTAS.filter(([l]) => nuevos[l].trim() !== "").map(([l]) => ({
+      lista: l,
+      precio: Number(nuevos[l].replace(/[.\s$]/g, "").replace(",", ".")),
+    }));
   }
 
-  async function guardar(id: number) {
-    setGuardando(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/productos/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          precio_hasta: Number(borrador.precio_hasta),
-          precio_desde: Number(borrador.precio_desde),
-          fecha_corte: borrador.fecha_corte,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "No se pudo guardar.");
-      setProductos((prev) => prev.map((p) => (p.id === id ? data.producto : p)));
-      setEditandoId(null);
-      router.refresh();
-    } catch (e: any) {
-      setError(e.message ?? "El servidor no responde, probá de nuevo.");
-    } finally {
-      setGuardando(false);
+  async function pedir(confirmar: boolean) {
+    const cambios = cambiosElegidos();
+    if (!cambios.length) {
+      setError("Poné al menos un precio nuevo.");
+      return;
     }
-  }
-
-  async function agregarProducto() {
-    setAgregando(true);
-    setErrorNuevo(null);
+    setOcupado(true);
+    setError("");
     try {
-      const res = await fetch("/api/productos", {
+      const r = await fetch("/api/precios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          linea: nuevo.linea,
-          formato: nuevo.formato,
-          unidad: nuevo.unidad,
-          precio_hasta: Number(nuevo.precio_hasta),
-          precio_desde: Number(nuevo.precio_desde),
-          fecha_corte: nuevo.fecha_corte,
-        }),
+        body: JSON.stringify({ producto_id: fila.id, desde, cambios, confirmar }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "No se pudo agregar el producto.");
-      setProductos((prev) => [...prev, data.producto]);
-      setNuevo({ unidad: "paquete" });
-      setAgregandoAbierto(false);
-      router.refresh();
-    } catch (e: any) {
-      setErrorNuevo(e.message ?? "El servidor no responde, probá de nuevo.");
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) setError(data.error || "No se pudo cambiar el precio.");
+      else if (!confirmar) setPreview(data.preview);
+      else {
+        cerrar();
+        router.refresh();
+      }
+    } catch {
+      setError("No hay conexión. Probá de nuevo.");
     } finally {
-      setAgregando(false);
+      setOcupado(false);
     }
+  }
+
+  async function anular(cambio: CambioProgramadoVista, confirmar: boolean) {
+    setOcupado(true);
+    setError("");
+    try {
+      const r = await fetch(`/api/precios/${cambio.id}${confirmar ? "?confirmar=1" : ""}`, { method: "DELETE" });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) setError(data.error || "No se pudo anular.");
+      else if (!confirmar) setAnulando({ cambio, pedidos: data.preview.pedidos });
+      else {
+        setAnulando(null);
+        router.refresh();
+      }
+    } catch {
+      setError("No hay conexión. Probá de nuevo.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function cerrar() {
+    setAbierto(false);
+    setPreview(null);
+    setNuevos({ minorista: "", mayorista: "", distribuidor: "" });
+    setDesde(hoy);
+    setError("");
   }
 
   return (
-    <section className="card">
-      <p className="font-display text-dulce-700 mb-3">Precios</p>
-
-      {!puedeEditar && (
-        <p className="text-xs text-dulce-400 mb-3">
-          Solo lectura — pedile a Javier, Mercedes o Alejandro que cambien un precio.
-        </p>
-      )}
-
-      <div className="flex flex-col gap-3">
-        {productos.map((p) => {
-          const enEdicion = editandoId === p.id;
-          return (
-            <div key={p.id} className="border-b border-masa-100 pb-3 last:border-0">
-              <div className="flex justify-between items-start gap-3">
-                <span className="text-dulce-700">{nombreProducto(p)}</span>
-                {!enEdicion && (
-                  <span className="text-right text-sm text-dulce-600">
-                    ${p.precio_hasta.toLocaleString("es-AR")} hasta{" "}
-                    {p.fecha_corte.split("-").reverse().join("/")}
-                    <br />
-                    ${p.precio_desde.toLocaleString("es-AR")} desde esa fecha
-                  </span>
-                )}
-              </div>
-
-              {puedeEditar && !enEdicion && (
-                <button
-                  onClick={() => empezarEdicion(p)}
-                  className="text-xs text-dulce-500 underline underline-offset-2 mt-1"
-                >
-                  Editar
-                </button>
-              )}
-
-              {enEdicion && (
-                <div className="flex flex-col gap-2 mt-2">
-                  <label className="text-xs text-dulce-500">
-                    Precio hasta la fecha de corte
-                    <input
-                      type="number"
-                      className="input-grande !py-2 !text-base mt-1"
-                      value={borrador.precio_hasta ?? ""}
-                      onChange={(e) =>
-                        setBorrador((b) => ({ ...b, precio_hasta: Number(e.target.value) }))
-                      }
-                    />
-                  </label>
-                  <label className="text-xs text-dulce-500">
-                    Precio desde la fecha de corte
-                    <input
-                      type="number"
-                      className="input-grande !py-2 !text-base mt-1"
-                      value={borrador.precio_desde ?? ""}
-                      onChange={(e) =>
-                        setBorrador((b) => ({ ...b, precio_desde: Number(e.target.value) }))
-                      }
-                    />
-                  </label>
-                  <label className="text-xs text-dulce-500">
-                    Fecha de corte (a partir de qué entrega rige el precio nuevo)
-                    <input
-                      type="date"
-                      lang="es-AR"
-                      className="input-grande !py-2 !text-base mt-1"
-                      value={borrador.fecha_corte ?? ""}
-                      onChange={(e) => setBorrador((b) => ({ ...b, fecha_corte: e.target.value }))}
-                    />
-                  </label>
-                  <div className="flex gap-2 mt-1">
-                    <button
-                      onClick={() => guardar(p.id)}
-                      disabled={guardando}
-                      className="btn-confirmar flex-1 !py-2 !text-sm"
-                    >
-                      {guardando ? "Guardando..." : "Guardar"}
-                    </button>
-                    <button
-                      onClick={() => setEditandoId(null)}
-                      className="btn-secundario flex-1 !py-2 !text-sm"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+    <div ref={ref} className={`rounded-2xl border-2 p-3 flex flex-col gap-2 ${abrir ? "border-masa-300" : "border-masa-100"}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-dulce-700 font-semibold">{fila.nombre}</p>
+        {sinPrecio && <span className="text-xs rounded-full bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5">Falta precio</span>}
       </div>
 
-      {error && (
-        <div className="rounded-xl bg-alerta-500/10 border border-alerta-500/30 text-alerta-500 text-sm px-3 py-2 mt-3">
-          {error}
+      <div className="grid grid-cols-3 gap-1 text-sm">
+        {LISTAS.map(([l, label]) => (
+          <div key={l} className="flex flex-col">
+            <span className="text-xs text-dulce-400">{label}</span>
+            <span className={`tabular-nums font-display ${fila.hoy[l] === null ? "text-amber-700" : "text-dulce-700"}`}>{ver(fila.hoy[l])}</span>
+          </div>
+        ))}
+      </div>
+
+      {fila.programados.length > 0 && (
+        <div className="rounded-xl bg-masa-50 p-2 flex flex-col gap-1 text-sm">
+          <p className="text-xs text-dulce-500">Cambios programados</p>
+          {fila.programados.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-2">
+              <span className="text-dulce-700">
+                {fechaAR(c.fecha)} · {NOMBRE[c.lista]}: {ver(c.antes)} → <b>{precioAR(c.despues)}</b>
+              </span>
+              {puedeEditar && (
+                <button onClick={() => anular(c, false)} disabled={ocupado} className="text-xs text-red-700 underline underline-offset-2 shrink-0">
+                  Anular
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
-      {puedeEditar && (
-        <div className="mt-4 pt-3 border-t border-masa-100">
-          {!agregandoAbierto ? (
-            <button
-              onClick={() => setAgregandoAbierto(true)}
-              className="btn-secundario w-full !py-2 !text-sm"
-            >
-              + Agregar producto nuevo
+      {anulando && (
+        <div className="rounded-xl bg-amber-50 border-2 border-amber-200 p-3 text-sm text-amber-900 flex flex-col gap-2">
+          <p>
+            Anular el cambio del {fechaAR(anulando.cambio.fecha)} ({NOMBRE[anulando.cambio.lista]} a {precioAR(anulando.cambio.despues)}).
+          </p>
+          <ListaPedidos pedidos={anulando.pedidos} />
+          <div className="flex gap-2">
+            <button onClick={() => anular(anulando.cambio, true)} disabled={ocupado} className="btn-confirmar flex-1 !py-2 !text-base disabled:opacity-50">
+              {ocupado ? "Anulando…" : "Sí, anular"}
             </button>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <label className="text-xs text-dulce-500">
-                Línea (nombre del producto)
-                <input
-                  type="text"
-                  placeholder="Ej: Chocolate Semiamargo"
-                  className="input-grande !py-2 !text-base mt-1"
-                  value={nuevo.linea ?? ""}
-                  onChange={(e) => setNuevo((n) => ({ ...n, linea: e.target.value }))}
-                />
-              </label>
-              <label className="text-xs text-dulce-500">
-                Formato
-                <input
-                  type="text"
-                  placeholder="Ej: x7, x14, bandeja18"
-                  className="input-grande !py-2 !text-base mt-1"
-                  value={nuevo.formato ?? ""}
-                  onChange={(e) => setNuevo((n) => ({ ...n, formato: e.target.value }))}
-                />
-              </label>
-              <label className="text-xs text-dulce-500">
-                Precio hasta la fecha de corte
-                <input
-                  type="number"
-                  className="input-grande !py-2 !text-base mt-1"
-                  value={nuevo.precio_hasta ?? ""}
-                  onChange={(e) => setNuevo((n) => ({ ...n, precio_hasta: Number(e.target.value) }))}
-                />
-              </label>
-              <label className="text-xs text-dulce-500">
-                Precio desde la fecha de corte
-                <input
-                  type="number"
-                  className="input-grande !py-2 !text-base mt-1"
-                  value={nuevo.precio_desde ?? ""}
-                  onChange={(e) => setNuevo((n) => ({ ...n, precio_desde: Number(e.target.value) }))}
-                />
-              </label>
-              <label className="text-xs text-dulce-500">
-                Fecha de corte (a partir de qué entrega rige el precio nuevo)
-                <input
-                  type="date"
-                  lang="es-AR"
-                  className="input-grande !py-2 !text-base mt-1"
-                  value={nuevo.fecha_corte ?? ""}
-                  onChange={(e) => setNuevo((n) => ({ ...n, fecha_corte: e.target.value }))}
-                />
-              </label>
+            <button onClick={() => setAnulando(null)} className="btn-secundario flex-1 !py-2 !text-base">
+              No
+            </button>
+          </div>
+        </div>
+      )}
 
-              {errorNuevo && (
-                <div className="rounded-xl bg-alerta-500/10 border border-alerta-500/30 text-alerta-500 text-sm px-3 py-2">
-                  {errorNuevo}
+      {puedeEditar && !abierto && (
+        <button onClick={() => setAbierto(true)} className="btn-secundario !py-2 !text-base">
+          Cambiar precio
+        </button>
+      )}
+
+      {abierto && (
+        <div className="flex flex-col gap-3 border-t-2 border-masa-100 pt-3">
+          <label className="flex flex-col gap-1 text-sm text-dulce-600">
+            Rige desde
+            <input
+              type="date"
+              min={hoy}
+              className="input-grande !text-base !py-3"
+              value={desde}
+              onChange={(e) => {
+                setDesde(e.target.value);
+                setPreview(null);
+              }}
+            />
+          </label>
+          {LISTAS.map(([l, label]) => (
+            <label key={l} className="flex flex-col gap-1 text-sm text-dulce-600">
+              {label} nuevo <span className="text-xs text-dulce-400">(vacío = no cambia)</span>
+              <input
+                inputMode="numeric"
+                className="input-grande !text-base !py-3"
+                placeholder={fila.hoy[l] === null ? "Sin precio" : String(fila.hoy[l])}
+                value={nuevos[l]}
+                onChange={(e) => {
+                  setNuevos({ ...nuevos, [l]: e.target.value });
+                  setPreview(null);
+                }}
+              />
+            </label>
+          ))}
+
+          {preview && (
+            <div className="rounded-xl bg-amber-50 border-2 border-amber-200 p-3 text-sm text-amber-900 flex flex-col gap-2">
+              <p className="font-semibold">Desde el {fechaAR(desde)}:</p>
+              {preview.cambios.map((c) => (
+                <div key={c.lista}>
+                  {NOMBRE[c.lista]}: {ver(c.antes)} → <b>{precioAR(c.despues)}</b>
+                  {c.reemplaza.length > 0 && (
+                    <p className="text-xs">
+                      Reemplaza lo programado: {c.reemplaza.map((r) => `${fechaAR(r.fecha)} ${precioAR(r.precio)}`).join(", ")}
+                    </p>
+                  )}
                 </div>
-              )}
-
-              <p className="text-xs text-dulce-400">
-                Esto solo agrega el producto a Pedidos y Precios. Si también querés que aparezca en
-                el catálogo público, hay que cargarlo aparte desde /editar-catalogo.
-              </p>
-
-              <div className="flex gap-2 mt-1">
-                <button
-                  onClick={agregarProducto}
-                  disabled={agregando || !nuevo.linea?.trim() || !nuevo.formato?.trim()}
-                  className="btn-confirmar flex-1 !py-2 !text-sm"
-                >
-                  {agregando ? "Agregando..." : "Agregar"}
-                </button>
-                <button
-                  onClick={() => {
-                    setAgregandoAbierto(false);
-                    setErrorNuevo(null);
-                    setNuevo({ unidad: "paquete" });
-                  }}
-                  className="btn-secundario flex-1 !py-2 !text-sm"
-                >
-                  Cancelar
-                </button>
-              </div>
+              ))}
+              <ListaPedidos pedidos={preview.pedidos} />
             </div>
           )}
+
+          {error && <p className="rounded-xl bg-red-50 border-2 border-red-200 p-3 text-sm text-red-800">{error}</p>}
+
+          <div className="flex gap-2">
+            {preview ? (
+              <button onClick={() => pedir(true)} disabled={ocupado} className="btn-confirmar flex-1 !py-3 !text-base disabled:opacity-50">
+                {ocupado ? "Guardando…" : "Confirmar"}
+              </button>
+            ) : (
+              <button onClick={() => pedir(false)} disabled={ocupado} className="btn-confirmar flex-1 !py-3 !text-base disabled:opacity-50">
+                {ocupado ? "Revisando…" : "Ver qué cambia"}
+              </button>
+            )}
+            <button onClick={cerrar} className="btn-secundario flex-1 !py-3 !text-base">
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
+    </div>
+  );
+}
 
-      <p className="text-xs text-dulce-400 mt-3">
-        El precio que se cobra depende de la fecha de ENTREGA del pedido, no de la fecha en que se
-        carga.
+function ListaPedidos({ pedidos }: { pedidos: PedidoAfectado[] }) {
+  const cambian = pedidos.filter((p) => p.total_actual !== p.total_nuevo);
+  if (!cambian.length) return <p className="text-xs">Ningún pedido abierto cambia de total.</p>;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs">
+        {cambian.length === 1 ? "1 pedido abierto se recalcula:" : `${cambian.length} pedidos abiertos se recalculan:`}
       </p>
-    </section>
+      {cambian.map((p) => (
+        <div key={p.id} className="flex justify-between gap-2 text-xs">
+          <span>
+            {p.cliente} · {fechaAR(p.fecha_entrega)}
+          </span>
+          <span className="tabular-nums">
+            {precioAR(p.total_actual)} → <b>{precioAR(p.total_nuevo)}</b>
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

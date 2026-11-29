@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Producto } from "@/lib/producto-types";
-import type { Lista } from "@/lib/formato";
+import { precioAR, type Lista } from "@/lib/formato";
 import {
   leerPedidoPegado,
   type PedidoPegado,
@@ -114,6 +114,7 @@ export default function FormNuevoPedido({
   fechaEntregaInicial,
   cantidadesIniciales,
   canalInicial,
+  cambiosProgramados = {},
 }: {
   clientesIniciales: Cliente[];
   productos: Producto[];
@@ -124,6 +125,11 @@ export default function FormNuevoPedido({
   fechaEntregaInicial?: string;
   cantidadesIniciales?: Record<number, number>;
   canalInicial?: Lista;
+  /**
+   * Cambios de precio ya programados, por "productoId|canal". El precio del
+   * pedido es el de la fecha de entrega: si cae después de un cambio, avisa.
+   */
+  cambiosProgramados?: Record<string, { fecha: string; antes: number; despues: number }[]>;
 }) {
   const editando = pedidoId != null;
   const router = useRouter();
@@ -151,6 +157,19 @@ export default function FormNuevoPedido({
     () => Object.values(cantidades).some((c) => c > 0),
     [cantidades]
   );
+
+  // Productos del pedido cuyo precio cambia antes de (o el mismo día de) la
+  // entrega: se cobran con el precio nuevo y conviene que se sepa al cargar.
+  const avisosPrecio = useMemo(() => {
+    const out: { nombre: string; fecha: string; antes: number; despues: number }[] = [];
+    for (const p of productos) {
+      if (!(cantidades[p.id] > 0)) continue;
+      const cambios = (cambiosProgramados[`${p.id}|${canal}`] ?? []).filter((c) => c.fecha <= fechaEntrega);
+      const ultimo = cambios[cambios.length - 1];
+      if (ultimo) out.push({ nombre: nombreProductoCliente(p), fecha: ultimo.fecha, antes: cambios[0].antes, despues: ultimo.despues });
+    }
+    return out;
+  }, [productos, cantidades, cambiosProgramados, canal, fechaEntrega]);
 
   const clientesFiltrados = useMemo(() => {
     const q = busquedaCliente.trim().toLowerCase();
@@ -451,6 +470,18 @@ export default function FormNuevoPedido({
         </div>
       </div>
 
+      {avisosPrecio.length > 0 && (
+        <div className="rounded-2xl bg-masa-100 border-2 border-masa-300 px-4 py-3 text-sm text-dulce-700">
+          <p className="font-semibold">Ojo: hay un cambio de precio antes de la entrega</p>
+          {avisosPrecio.map((a) => (
+            <p key={a.nombre} className="mt-1">
+              {a.nombre}: desde el {fechaCorta(a.fecha)} pasa de {precioAR(a.antes)} a{" "}
+              {precioAR(a.despues)}. Este pedido se cobra con el precio nuevo.
+            </p>
+          ))}
+        </div>
+      )}
+
       {error && (
         <div className="rounded-2xl bg-alerta-500/10 border-2 border-alerta-500/30 text-alerta-500 px-4 py-3">
           {error}
@@ -470,4 +501,9 @@ export default function FormNuevoPedido({
       </div>
     </div>
   );
+}
+
+function fechaCorta(iso: string) {
+  const [a, m, d] = iso.split("-");
+  return `${d}/${m}/${a}`;
 }
